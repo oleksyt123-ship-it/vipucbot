@@ -86,6 +86,32 @@
             color: #8e8e93;
             text-align: center;
         }
+        #fallbackOrder {
+            display: none;
+            width: 100%;
+            box-sizing: border-box;
+            margin-top: 12px;
+            padding: 14px;
+            border: 0;
+            border-radius: 10px;
+            background: #f5b942;
+            color: #000;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        #fallbackOrder:disabled {
+            background: #2c2c2e;
+            color: #777;
+            cursor: not-allowed;
+        }
+        #orderStatus {
+            min-height: 18px;
+            margin: 12px 0 0;
+            text-align: center;
+            font-size: 13px;
+            color: #f5b942;
+        }
     </style>
 </head>
 <body>
@@ -128,27 +154,54 @@
     </div>
 
     <div class="note">Выберите пакет и нажмите кнопку ниже для оформления заказа.</div>
+    <button id="fallbackOrder" type="button" disabled>ОФОРМИТЬ ЗАКАЗ</button>
+    <p id="orderStatus" role="status"></p>
 
     <script>
-        const tg = window.Telegram.WebApp;
-        tg.ready();
-        tg.expand();
+        const tg = window.Telegram && window.Telegram.WebApp
+            ? window.Telegram.WebApp
+            : null;
+
+        if (tg) {
+            tg.ready();
+            tg.expand();
+        }
 
         let selectedUc = null;
         let selectedPrice = null;
 
         const cards = document.querySelectorAll('.card');
         const idInput = document.getElementById('playerId');
+        const fallbackOrder = document.getElementById('fallbackOrder');
+        const orderStatus = document.getElementById('orderStatus');
 
-        tg.MainButton.text = "ОФОРМИТЬ ЗАКАЗ";
-        tg.MainButton.color = "#f5b942";
-        tg.MainButton.textColor = "#000000";
+        if (tg && tg.MainButton) {
+            tg.MainButton.text = "ОФОРМИТЬ ЗАКАЗ";
+            tg.MainButton.color = "#f5b942";
+            tg.MainButton.textColor = "#000000";
+        } else {
+            fallbackOrder.style.display = 'block';
+        }
+
+        function getOrderData() {
+            return {
+                player_id: idInput.value.trim(),
+                uc: selectedUc,
+                price: selectedPrice
+            };
+        }
 
         function updateMainButton() {
-            if (selectedUc && idInput.value.trim().length >= 5) {
-                tg.MainButton.show();
+            const ready = selectedUc && idInput.value.trim().length >= 5;
+
+            if (tg && tg.MainButton) {
+                if (ready) {
+                    tg.MainButton.show();
+                } else {
+                    tg.MainButton.hide();
+                }
             } else {
-                tg.MainButton.hide();
+                fallbackOrder.disabled = !ready;
             }
         }
 
@@ -164,14 +217,25 @@
 
         idInput.addEventListener('input', updateMainButton);
 
-        tg.MainButton.onClick(() => {
-            const data = {
-                player_id: idInput.value.trim(),
-                uc: selectedUc,
-                price: selectedPrice
-            };
-            tg.sendData(JSON.stringify(data));
-        });
+        function submitOrder() {
+            if (!selectedUc || idInput.value.trim().length < 5) {
+                orderStatus.textContent = 'Выберите пакет и введите Player ID';
+                return;
+            }
+
+            const data = getOrderData();
+            if (tg) {
+                tg.sendData(JSON.stringify(data));
+            } else {
+                orderStatus.textContent =
+                    `Заказ выбран: ${data.uc}, ${data.price}. Player ID: ${data.player_id}`;
+            }
+        }
+
+        if (tg && tg.MainButton) {
+            tg.MainButton.onClick(submitOrder);
+        }
+        fallbackOrder.addEventListener('click', submitOrder);
     </script>
 </body>
 </html>
